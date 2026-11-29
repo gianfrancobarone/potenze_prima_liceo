@@ -512,11 +512,11 @@ function buildChoices(step, rnd = Math.random) {
 
 // ---------- Rendering MathML ----------
 const BR = [['(', ')'], ['(', ')'], ['[', ']'], ['{', '}']];
-function brackets(inner, lvl) { const [o, c] = BR[Math.min(lvl, 3)]; return `<mo fence="true" stretchy="true">${o}</mo>${inner}<mo fence="true" stretchy="true">${c}</mo>`; }
+function brackets(inner, lvl) { const [o, c] = BR[Math.min(lvl, 3)]; const st = /<mfrac>/.test(inner) ? 'true' : 'false'; return `<mo fence="true" stretchy="${st}" lspace="0" rspace="0">${o}</mo><mrow>${inner}</mrow><mo fence="true" stretchy="${st}" lspace="0" rspace="0">${c}</mo>`; }
 function numML(v) {
   const neg = v.isNeg(), a = v.abs();
   const core = a.d === 1n ? `<mn>${a.n}</mn>` : `<mfrac><mn>${a.n}</mn><mn>${a.d}</mn></mfrac>`;
-  return neg ? `<mo form="prefix">−</mo>${core}` : core;
+  return neg ? `<mrow><mo form="prefix" lspace="0" rspace="0.05em">−</mo>${core}</mrow>` : core;
 }
 // restituisce { s: stringa, lvl: livello massimo di parentesi usato }
 function ml(x) {
@@ -792,7 +792,7 @@ function verifyCert(name, code) {
       const pips = Array.from({ length: ARCADE_EXERCISES }, (_, j) => `<i class="${j < S.arc.progress ? 'f' : ''}"></i>`).join('');
       $('arcInfo').innerHTML = finished
         ? `<b>${esc(S.arc.name)}</b> · hai completato tutti i 10 livelli!`
-        : `<b>${esc(S.arc.name)}</b> · Livello ${S.arc.level}: ${ARCADE_EXERCISES} esercizi di fila senza errori <span class="pips">${pips}</span>`;
+        : `<b>${esc(S.arc.name)}</b> · Livello ${S.arc.level}: ${ARCADE_EXERCISES} esercizi senza errori · esercizio ${Math.min(S.arc.progress + 1, ARCADE_EXERCISES)} di ${ARCADE_EXERCISES} <span class="pips">${pips}</span>`;
     } else $('arcInfo').innerHTML = 'Allenamento libero: scegli il livello che vuoi, con suggerimenti.';
   }
 
@@ -828,8 +828,7 @@ function verifyCert(name, code) {
     if (seed === undefined) seed = Math.floor(crand() * 1e6);
     const lv = curLevel();
     if (arcade()) {
-      // abbandonare un esercizio arcade a metà (cambio modalità, ricarica pagina) azzera il livello
-      if (S.arc.open) S.arc.progress = 0;
+      // in arcade un esercizio abbandonato a metà va solo rifatto: gli esercizi già superati restano validi
       S.arc.open = true; save();
     }
     G = generate(lv, seed) || generate(lv, seed + 1);
@@ -900,8 +899,10 @@ function verifyCert(name, code) {
     } else {
       btns[i].classList.add('ko'); errors++; S.streak = 0;
       if (arcade()) {
-        S.arc.progress = 0; S.arc.open = false; // l'errore azzera subito il livello (salvato prima di ricaricare la pagina)
-        showFb('bad', `<h3>Errore: il livello ricomincia.</h3><p>${c.msg}</p><p style="margin-top:8px;color:var(--ink-soft)">Il passaggio giusto è quello in verde:</p>${ruleText(step)}`, 'Ricomincia il livello ↻', () => newExercise());
+        // l'errore fa rifare solo questo esercizio: quelli già superati nel livello restano validi
+        S.arc.open = false;
+        const nEx = S.arc.progress + 1;
+        showFb('bad', `<h3>Errore: rifai l’esercizio ${nEx} di ${ARCADE_EXERCISES}.</h3><p>${c.msg}</p><p style="margin-top:8px;color:var(--ink-soft)">Il passaggio giusto è quello in verde:</p>${ruleText(step)}<p style="margin-top:8px;color:var(--ink-soft)">Gli esercizi già superati restano validi: ti aspetta un nuovo esercizio dello stesso livello.</p>`, `Riprova l’esercizio ${nEx} ↻`, () => newExercise());
       } else {
         showFb('bad', `<h3>Non è questo.</h3><p>${c.msg}</p><p style="margin-top:8px;color:var(--ink-soft)">Il passaggio giusto è quello in verde:</p>${ruleText(step)}`, last ? 'Vedi il risultato →' : 'Avanti →');
       }
@@ -934,7 +935,7 @@ function verifyCert(name, code) {
   }
 
   function finishArcade(perfect) {
-    // in arcade un errore ha già interrotto il livello, quindi qui l'esercizio è perfetto
+    // in arcade un errore fa rifare l'esercizio, quindi qui l'esercizio è perfetto
     const lv = S.arc.level;
     S.arc.open = false;
     S.score += 5 * lv;
@@ -964,7 +965,7 @@ function verifyCert(name, code) {
 
   function askName(then) {
     $('modal').dataset.locked = '1';
-    openModal(`<h2>Modalità Arcade</h2><p>Per passare al livello successivo devi risolvere <b>${ARCADE_EXERCISES} esercizi di fila senza nessun errore</b>. Un solo errore e il livello ricomincia. Niente suggerimenti, e se abbandoni un esercizio a metà il livello ricomincia.</p><p>Per ogni livello superato ricevi un <b>certificato con un codice</b> da mostrare all’insegnante. Il codice vale solo con il tuo nome.</p><label for="nm">Nome e cognome</label><input id="nm" autocomplete="off" value="${esc(S.arc.name)}" placeholder="es. Giulia Rossi"><div class="row2"><button class="btn ghost" id="nmCancel">Annulla</button><button class="btn primary" id="nmOk">Inizia</button></div>`);
+    openModal(`<h2>Modalità Arcade</h2><p>Per passare al livello successivo devi risolvere <b>${ARCADE_EXERCISES} esercizi senza nessun errore</b>. Se sbagli, rifai solo l’esercizio sbagliato (con un esercizio nuovo dello stesso livello): quelli già superati restano validi. Niente suggerimenti, e se abbandoni un esercizio a metà dovrai rifarlo.</p><p>Per ogni livello superato ricevi un <b>certificato con un codice</b> da mostrare all’insegnante. Il codice vale solo con il tuo nome.</p><label for="nm">Nome e cognome</label><input id="nm" autocomplete="off" value="${esc(S.arc.name)}" placeholder="es. Giulia Rossi"><div class="row2"><button class="btn ghost" id="nmCancel">Annulla</button><button class="btn primary" id="nmOk">Inizia</button></div>`);
     setTimeout(() => $('nm').focus(), 30);
     const ok = () => { const v = $('nm').value.trim(); if (normName(v).length < 3) { $('nm').style.borderColor = 'var(--red)'; return; } delete $('modal').dataset.locked; closeModal(); then(v); };
     $('nmOk').onclick = ok; $('nm').onkeydown = e => { if (e.key === 'Enter') ok(); };
